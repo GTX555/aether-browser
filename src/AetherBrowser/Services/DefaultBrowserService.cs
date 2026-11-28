@@ -41,7 +41,7 @@ public static class DefaultBrowserService
             // 1. Register ProgID (AetherHTML) under HKCU\Software\Classes
             using (var progKey = Registry.CurrentUser.CreateSubKey($@"Software\Classes\{ProgId}"))
             {
-                progKey.SetValue("", "Aether Browser HTML Document");
+                progKey.SetValue("", "Michi Browser HTML Document");
                 progKey.SetValue("URL Protocol", "");
                 using var iconKey = progKey.CreateSubKey("DefaultIcon");
                 iconKey.SetValue("", iconRef);
@@ -53,7 +53,7 @@ public static class DefaultBrowserService
             var clientRoot = $@"Software\Clients\StartMenuInternet\{AppId}";
             using (var clientKey = Registry.CurrentUser.CreateSubKey(clientRoot))
             {
-                clientKey.SetValue("", "Aether Browser");
+                clientKey.SetValue("", "Michi Browser");
 
                 using (var iconKey = clientKey.CreateSubKey("DefaultIcon"))
                     iconKey.SetValue("", iconRef);
@@ -62,7 +62,7 @@ public static class DefaultBrowserService
                     cmdKey.SetValue("", $"\"{exe}\"");
 
                 using var capKey = clientKey.CreateSubKey("Capabilities");
-                capKey.SetValue("ApplicationName", "Aether Browser");
+                capKey.SetValue("ApplicationName", "Michi Browser");
                 capKey.SetValue("ApplicationDescription", "Ultra-lightweight, privacy-first, minimalist web browser.");
                 capKey.SetValue("ApplicationIcon", iconRef);
 
@@ -92,12 +92,12 @@ public static class DefaultBrowserService
             // 4. Register Applications\AetherBrowser.exe for "Open With"
             using (var appKey = Registry.CurrentUser.CreateSubKey(@"Software\Classes\Applications\AetherBrowser.exe"))
             {
-                appKey.SetValue("FriendlyAppName", "Aether Browser");
+                appKey.SetValue("FriendlyAppName", "Michi Browser");
                 using var cmdKey = appKey.CreateSubKey(@"shell\open\command");
                 cmdKey.SetValue("", openCmd);
             }
 
-            return (true, "Aether Browser registered with Windows.");
+            return (true, "Michi Browser registered with Windows.");
         }
         catch (Exception ex)
         {
@@ -112,19 +112,19 @@ public static class DefaultBrowserService
 
         try
         {
-            // Deep-link directly into Windows 11 Default Apps page for Aether Browser
+            // Deep-link directly into Windows 11 Default Apps page for Michi Browser
             Process.Start(new ProcessStartInfo($"ms-settings:defaultapps?registeredAppUser={AppId}")
             {
                 UseShellExecute = true
             });
-            return (true, "Opened Windows Default Apps — click 'Set default' next to Aether Browser.");
+            return (true, "Opened Windows Default Apps — click 'Set default' next to Michi Browser.");
         }
         catch
         {
             try
             {
                 Process.Start(new ProcessStartInfo("ms-settings:defaultapps") { UseShellExecute = true });
-                return (true, "Opened Windows Default Apps — select Aether Browser.");
+                return (true, "Opened Windows Default Apps — select Michi Browser.");
             }
             catch (Exception ex)
             {

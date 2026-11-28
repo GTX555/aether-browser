@@ -88,7 +88,7 @@ try {
     $manifest = @{
         version = $Version
         publishedUtc = (Get-Date).ToUniversalTime().ToString("o")
-        notes = "Aether Browser v$Version — 100% Open-Source CEF, native Windows NSIS Setup, Git auto-updater, neutral grey theme."
+        notes = "Michi Browser v$Version — 100% Open-Source CEF, native Windows NSIS Setup, Git auto-updater."
         downloadUrl = "https://github.com/GTX555/aether-browser/releases/download/v$Version/AetherBrowser-Setup.exe"
         releaseUrl = "https://github.com/GTX555/aether-browser/releases/tag/v$Version"
     } | ConvertTo-Json -Depth 4

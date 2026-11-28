@@ -129,7 +129,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         if (_isPrivate)
         {
             PrivateBadge.Visibility = Visibility.Visible;
-            Title = "Aether Browser (Private)";
+            Title = "Michi Browser (Private)";
         }
 
         _onSettingsChanged = s => Dispatcher.BeginInvoke(() => ApplySettingsToChrome(s));
@@ -243,7 +243,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         var s = App.SettingsService.Current;
         if (s.ConfirmCloseMultipleTabs && _tabs.Count > 1)
         {
-            var res = MessageBox.Show(this, $"Close {_tabs.Count} open tabs?", "Aether Browser", MessageBoxButton.YesNo, MessageBoxImage.Question);
+            var res = MessageBox.Show(this, $"Close {_tabs.Count} open tabs?", "Michi Browser", MessageBoxButton.YesNo, MessageBoxImage.Question);
             if (res != MessageBoxResult.Yes)
             {
                 e.Cancel = true;
@@ -737,7 +737,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         if (url.StartsWith("aether://", StringComparison.OrdinalIgnoreCase))
         {
             tab.Url = url.ToLowerInvariant();
-            tab.Title = url.Replace("aether://", "Aether ", StringComparison.OrdinalIgnoreCase);
+            tab.Title = url.Replace("aether://", "Michi ", StringComparison.OrdinalIgnoreCase);
             tab.Favicon = null;
             tab.IsSecure = true;
             tab.IsLoading = false;
@@ -1498,8 +1498,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private void UpdateWindowTitle()
     {
         if (_activeTab is null) return;
-        var suffix = _isPrivate ? " — Aether Browser (Private)" : " — Aether Browser";
-        Title = _activeTab.IsBlankTab ? (_isPrivate ? "Aether Browser (Private)" : "Aether Browser") : _activeTab.DisplayTitle + suffix;
+        var suffix = _isPrivate ? " — Michi Browser (Private)" : " — Michi Browser";
+        Title = _activeTab.IsBlankTab ? (_isPrivate ? "Michi Browser (Private)" : "Michi Browser") : _activeTab.DisplayTitle + suffix;
     }
 
     private void RefreshBookmarksBar()
@@ -1512,7 +1512,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     {
         if (info.IsUpdateAvailable)
         {
-            UpdateBannerText.Text = $"Aether Browser v{info.LatestVersion} is available (current: v{info.CurrentVersion}).";
+            UpdateBannerText.Text = $"Michi Browser v{info.LatestVersion} is available (current: v{info.CurrentVersion}).";
             UpdateBanner.Visibility = Visibility.Visible;
         }
     }

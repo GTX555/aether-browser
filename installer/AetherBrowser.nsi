@@ -13,8 +13,8 @@ Unicode True
   !define OUT_FILE "..\dist\releases\AetherBrowser-Setup.exe"
 !endif
 
-!define APP_NAME "Aether Browser"
-!define APP_PUBLISHER "Aether"
+!define APP_NAME "Michi Browser"
+!define APP_PUBLISHER "Michi"
 !define APP_EXE "AetherBrowser.exe"
 !define APP_UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\AetherBrowser"
 !define APP_CLIENT_KEY "Software\Clients\StartMenuInternet\AetherBrowser"
@@ -152,7 +152,7 @@ Function InstallModePageLeave
   ${EndIf}
 FunctionEnd
 
-Section "Install Aether Browser" SecMain
+Section "Install Michi Browser" SecMain
   SectionIn RO
 
   ${If} $InstallScopeAllUsers == "1"
@@ -173,7 +173,9 @@ Section "Install Aether Browser" SecMain
   ; Write native uninstaller
   WriteUninstaller "$INSTDIR\Uninstall ${APP_NAME}.exe"
 
-  ; Shortcuts
+  ; Shortcuts (also clean up legacy Aether Browser shortcuts on upgrade)
+  Delete "$SMPROGRAMS\Aether Browser.lnk"
+  Delete "$DESKTOP\Aether Browser.lnk"
   CreateShortCut "$SMPROGRAMS\${APP_NAME}.lnk" "$INSTDIR\${APP_EXE}" "" "$INSTDIR\${APP_EXE}" 0
   CreateShortCut "$DESKTOP\${APP_NAME}.lnk" "$INSTDIR\${APP_EXE}" "" "$INSTDIR\${APP_EXE}" 0
 

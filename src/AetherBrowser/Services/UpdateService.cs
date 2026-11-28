@@ -161,8 +161,8 @@ public sealed class UpdateService
                             DownloadUrl = setupAssetUrl,
                             ReleasePageUrl = htmlUrl,
                             StatusMessage = isNewer
-                                ? $"Aether Browser v{cleanVer} is available on Git!"
-                                : $"Aether Browser v{CurrentVersion} is up to date.",
+                                ? $"Michi Browser v{cleanVer} is available on Git!"
+                                : $"Michi Browser v{CurrentVersion} is up to date.",
                             CheckedUtc = DateTime.UtcNow
                         };
                         UpdateStatusChanged?.Invoke(LastInfo);
@@ -206,7 +206,7 @@ public sealed class UpdateService
                             ReleasePageUrl = $"https://github.com/{repo}/releases/tag/{bestTag}",
                             StatusMessage = isNewer
                                 ? $"New Git tag v{bestVer} found in github.com/{repo}!"
-                                : $"Aether Browser v{CurrentVersion} matches latest Git tag.",
+                                : $"Michi Browser v{CurrentVersion} matches latest Git tag.",
                             CheckedUtc = DateTime.UtcNow
                         };
                         UpdateStatusChanged?.Invoke(LastInfo);
@@ -267,8 +267,8 @@ public sealed class UpdateService
                 DownloadUrl = dlUrl,
                 ReleasePageUrl = pageUrl,
                 StatusMessage = isNewer
-                    ? $"Aether Browser v{latest} is available!"
-                    : $"Aether Browser v{CurrentVersion} is up to date.",
+                    ? $"Michi Browser v{latest} is available!"
+                    : $"Michi Browser v{CurrentVersion} is up to date.",
                 CheckedUtc = DateTime.UtcNow
             };
         }

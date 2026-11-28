@@ -9,6 +9,29 @@ namespace AetherBrowser.Services;
 public sealed class InternalPagesService
 {
     private readonly Dictionary<string, string> _svgCache = new(StringComparer.OrdinalIgnoreCase);
+    private string? _brandLogoDataUri;
+
+    public string GetBrandLogoDataUri()
+    {
+        if (_brandLogoDataUri is not null)
+            return _brandLogoDataUri;
+
+        try
+        {
+            var info = Application.GetResourceStream(new Uri("pack://application:,,,/Assets/michi-badge.png"));
+            if (info is not null)
+            {
+                using var ms = new MemoryStream();
+                info.Stream.CopyTo(ms);
+                _brandLogoDataUri = "data:image/png;base64," + Convert.ToBase64String(ms.ToArray());
+                return _brandLogoDataUri;
+            }
+        }
+        catch { }
+
+        _brandLogoDataUri = "";
+        return _brandLogoDataUri;
+    }
 
     public string GetLucideSvg(string name, int size = 16)
     {
@@ -163,13 +186,18 @@ public sealed class InternalPagesService
             ["upload"] = GetLucideSvg("upload", 15)
         });
 
+        var brandLogoUri = GetBrandLogoDataUri();
+        var brandLogoHtml = string.IsNullOrEmpty(brandLogoUri)
+            ? GetLucideSvg("feather", 18)
+            : $"<img src=\"{brandLogoUri}\" alt=\"Michi Browser\" style=\"width:100%;height:100%;object-fit:cover;border-radius:8px;display:block\" />";
+
         return $$"""
 <!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>Aether — {{route}}</title>
+<title>Michi Browser — {{route}}</title>
 <style>
   :root {
     --bg: {{bg}};
@@ -360,8 +388,8 @@ public sealed class InternalPagesService
 <div class="layout">
   <aside class="sidebar">
     <div class="brand">
-      <div class="brand-badge" id="brandIcon"></div>
-      <span>Aether Browser</span>
+      <div class="brand-badge" id="brandIcon">{{brandLogoHtml}}</div>
+      <span>Michi Browser</span>
     </div>
     <div class="nav-group-label">Settings</div>
     <button class="nav-item" data-tab="general"><span data-ico="settings"></span> General</button>
@@ -485,11 +513,11 @@ function sectionsHtml() {
   return {
     general: `
       <div class="card">
-        <div class="card-header"><div><div class="card-title">Default Browser</div><div class="card-sub">Make Aether Browser your primary Windows browser for links and web pages</div></div></div>
+        <div class="card-header"><div><div class="card-title">Default Browser</div><div class="card-sub">Make Michi Browser your primary Windows browser for links and web pages</div></div></div>
         <div class="row" data-search="Default Browser main browser primary http https">
           <div class="row-info">
-            <div class="row-title">${STATE.runtimeInfo.isDefaultBrowser ? 'Aether Browser is your default browser' : 'Aether Browser is not your default browser'}</div>
-            <div class="row-desc">Registers Aether for HTTP, HTTPS, and HTML files and opens Windows Default Apps</div>
+            <div class="row-title">${STATE.runtimeInfo.isDefaultBrowser ? 'Michi Browser is your default browser' : 'Michi Browser is not your default browser'}</div>
+            <div class="row-desc">Registers Michi Browser for HTTP, HTTPS, and HTML files and opens Windows Default Apps</div>
           </div>
           <div class="row-ctrl">
             ${STATE.runtimeInfo.isDefaultBrowser
@@ -499,9 +527,9 @@ function sectionsHtml() {
         </div>
       </div>
       <div class="card">
-        <div class="card-header"><div><div class="card-title">Startup & Language</div><div class="card-sub">Control how Aether starts and displays text</div></div></div>
+        <div class="card-header"><div><div class="card-title">Startup & Language</div><div class="card-sub">Control how Michi Browser starts and displays text</div></div></div>
         ${selectRow('Language', 'Interface Language', 'Default language is English (restart recommended for full change)', [['en','English (Default)'],['de','Deutsch']])}
-        ${selectRow('StartupMode', 'On Startup', 'Choose what opens when launching Aether Browser', [['BlankTab','Open a Blank Tab (Fastest)'],['RestoreSession','Restore previous tabs (Lazy-loaded)'],['SpecificUrls','Open specific URLs']])}
+        ${selectRow('StartupMode', 'On Startup', 'Choose what opens when launching Michi Browser', [['BlankTab','Open a Blank Tab (Fastest)'],['RestoreSession','Restore previous tabs (Lazy-loaded)'],['SpecificUrls','Open specific URLs']])}
         ${textRow('StartupUrls', 'Startup URLs', 'Comma-separated URLs when Startup Mode is set to Specific URLs', 'https://duckduckgo.com')}
         ${textRow('HomePageUrl', 'Home Page URL', 'Destination opened by the Home button', 'about:blank')}
       </div>
@@ -604,7 +632,7 @@ function sectionsHtml() {
           <div><div class="card-title">Built-In AdBlocker & Privacy Shield</div><div class="card-sub">Network ad blocking + cosmetic CSS ad hiding + YouTube ad skipper</div></div>
           <button class="btn btn-primary" onclick="post('updateAdBlockLists');showToast('Updating community adblock filter lists...')">${ICONS.refresh} Update Filter Lists</button>
         </div>
-        ${toggleRow('AdTrackerBlockerEnabled', 'Enable Aether Privacy Shield', 'Intercept and cancel ad, analytics, telemetry, and miner requests')}
+        ${toggleRow('AdTrackerBlockerEnabled', 'Enable Michi Privacy Shield', 'Intercept and cancel ad, analytics, telemetry, and miner requests')}
         ${selectRow('BlockerMode', 'Protection Strictness', 'Strict adds heuristic path blocking for ad/tracker endpoints', [['Off','Off'],['Standard','Standard'],['Strict','Strict (Recommended)'],['Aggressive','Aggressive']])}
         ${toggleRow('BlockAds', 'Block Ads & Ad Networks', 'DoubleClick, Google Ads, Criteo, Outbrain, Taboola, Amazon Ads, etc.')}
         ${toggleRow('BlockTrackers', 'Block Analytics & Trackers', 'Google Analytics, Meta Pixel, Hotjar, Mixpanel, Segment, Clarity, etc.')}
@@ -641,12 +669,12 @@ function sectionsHtml() {
           <div class="row-ctrl"><textarea rows="3" style="width:260px" onchange="updateSetting('CustomBlockedDomains', this.value.split(/\\r?\\n/).map(x=>x.trim()).filter(Boolean))">${esc((s.CustomBlockedDomains||[]).join('\n'))}</textarea></div>
         </div>
         <div class="row" data-search="Custom Allowed Domains whitelist allowlist">
-          <div class="row-info"><div class="row-title">Allowed / Paused Sites</div><div class="row-desc">Sites where Aether Shield is paused (one domain per line)</div></div>
+          <div class="row-info"><div class="row-title">Allowed / Paused Sites</div><div class="row-desc">Sites where Michi Shield is paused (one domain per line)</div></div>
           <div class="row-ctrl"><textarea rows="3" style="width:260px" onchange="updateSetting('CustomAllowedDomains', this.value.split(/\\r?\\n/).map(x=>x.trim()).filter(Boolean))">${esc((s.CustomAllowedDomains||[]).join('\n'))}</textarea></div>
         </div>
-        ${toggleRow('ClearHistoryOnExit', 'Clear browsing history on exit', 'Automatically wipe local history when closing Aether')}
+        ${toggleRow('ClearHistoryOnExit', 'Clear browsing history on exit', 'Automatically wipe local history when closing Michi Browser')}
         ${toggleRow('ClearCookiesOnExit', 'Clear cookies & site data on exit', 'Ephemeral session: clear cookies and storage on close')}
-        ${toggleRow('ClearCacheOnExit', 'Clear disk cache on exit', 'Delete cached web files when closing Aether')}
+        ${toggleRow('ClearCacheOnExit', 'Clear disk cache on exit', 'Delete cached web files when closing Michi Browser')}
         ${toggleRow('ClearDownloadsOnExit', 'Clear download history on exit', 'Keep your downloaded files but clear the list')}
         <div class="row">
           <div class="row-info"><div class="row-title">Clear Browsing Data Now</div><div class="row-desc">Immediately erase cookies, cache, storage, and browsing history</div></div>
@@ -758,7 +786,7 @@ function sectionsHtml() {
         </div>
         <div class="row">
           <div class="row-info">
-            <div class="row-title">Aether Browser v${esc(STATE.runtimeInfo.appVersion)}</div>
+            <div class="row-title">Michi Browser v${esc(STATE.runtimeInfo.appVersion)}</div>
             <div class="row-desc">Open-Source CEF / Chromium ${esc(STATE.runtimeInfo.engineVersion)} · .NET ${esc(STATE.runtimeInfo.dotnetVersion)}</div>
             <div class="progress-bar" id="updProgressWrap" style="display:none"><div class="progress-fill" id="updProgressFill"></div></div>
           </div>
@@ -771,15 +799,15 @@ function sectionsHtml() {
             <div class="row-desc" style="white-space:pre-wrap;margin-top:6px;max-height:140px;overflow-y:auto">${esc(u.ReleaseNotes)}</div>
           </div>
         </div>` : ''}
-        ${toggleRow('CheckUpdatesOnStartup', 'Scan for updates automatically on startup', 'Checks your Git repository Releases / Tags when Aether Browser launches')}
-        ${selectRow('UpdateCheckFrequency', 'Startup Scan Frequency', 'How often Aether checks Git for newer releases on launch', [['EveryStartup','Every Startup'],['Daily','Once per Day'],['Weekly','Once per Week'],['Manual','Manual Scan Only']])}
+        ${toggleRow('CheckUpdatesOnStartup', 'Scan for updates automatically on startup', 'Checks your Git repository Releases / Tags when Michi Browser launches')}
+        ${selectRow('UpdateCheckFrequency', 'Startup Scan Frequency', 'How often Michi Browser checks Git for newer releases on launch', [['EveryStartup','Every Startup'],['Daily','Once per Day'],['Weekly','Once per Week'],['Manual','Manual Scan Only']])}
         ${toggleRow('AutoDownloadUpdates', 'Automatically download updates in background', 'Download new versions automatically when detected')}
         ${toggleRow('IncludePreReleases', 'Include Pre-Release / Beta tags', 'Opt into pre-release GitHub builds and tags')}
         ${textRow('GitHubRepository', 'Git Repository (GitHub)', 'Accepts owner/repo or full https://github.com/owner/repo URL', 'owner/aether-browser')}
         ${textRow('CustomUpdateFeedUrl', 'Custom Git / JSON Update Feed URL (Optional)', 'Overrides GitHub API — supports raw releases.json in any Git repo or static host', 'https://raw.githubusercontent.com/owner/repo/main/releases.json')}
       </div>
       <div class="card">
-        <div class="card-header"><div><div class="card-title">Backup & Reset</div><div class="card-sub">Export your complete Aether configuration as JSON or restore defaults</div></div></div>
+        <div class="card-header"><div><div class="card-title">Backup & Reset</div><div class="card-sub">Export your complete Michi Browser configuration as JSON or restore defaults</div></div></div>
         <div class="row">
           <div class="row-info"><div class="row-title">Settings Backup</div><div class="row-desc">Transfer all 75+ settings cleanly between devices</div></div>
           <div class="row-ctrl">
@@ -993,7 +1021,6 @@ function render() {
   }
 }
 
-document.getElementById('brandIcon').innerHTML = ICONS.feather;
 document.querySelectorAll('[data-ico]').forEach(el => {
   el.innerHTML = ICONS[el.dataset.ico] || '';
 });

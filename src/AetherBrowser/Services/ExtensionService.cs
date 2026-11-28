@@ -199,7 +199,7 @@ public sealed class ExtensionService
         _store.SaveExtensions();
         RequiresRestartToApply = true;
 
-        return (true, $"Installed '{rec.Name}' v{rec.Version}. Restart Aether Browser (or load in chrome://extensions) to activate.", rec);
+        return (true, $"Installed '{rec.Name}' v{rec.Version}. Restart Michi Browser (or load in chrome://extensions) to activate.", rec);
     }
 
     public Task<bool> SetEnabledAsync(string id, bool enabled)
