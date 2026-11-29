@@ -129,7 +129,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         if (_isPrivate)
         {
             PrivateBadge.Visibility = Visibility.Visible;
-            Title = "Michi Browser (Private)";
+            Title = "Michi Browser (Incognito)";
         }
 
         _onSettingsChanged = s => Dispatcher.BeginInvoke(() => ApplySettingsToChrome(s));
@@ -566,7 +566,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         };
         browser.LifeSpanHandler = lifeSpanHandler;
 
-        var downloadHandler = new AetherDownloadHandler();
+        var downloadHandler = new AetherDownloadHandler(isPrivate: _isPrivate);
         downloadHandler.DownloadStarted += _ =>
         {
             RefreshDownloadsUi();
@@ -623,6 +623,10 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         var focusHandler = new AetherFocusHandler();
         focusHandler.BrowserGotFocus += () => Dispatcher.BeginInvoke(() => ClearAddressBarFocus(refocusHost: false));
         browser.FocusHandler = focusHandler;
+
+        var menuHandler = new AetherContextMenuHandler();
+        menuHandler.OpenUrlInIncognitoRequested += url => Dispatcher.BeginInvoke(() => OpenIncognitoWindow(url));
+        browser.MenuHandler = menuHandler;
 
         var jsBridge = AetherJsBridge.RegisterOn(browser);
         jsBridge.MessageReceived += json =>
@@ -1325,7 +1329,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
 
         const double tabHorizontalMargin = 5; // Margin="1,2,4,2"
-        const double plusButtonReserve = 36;
+        const double plusButtonReserve = 64;
         int pinnedCount = _tabs.Count(t => t.IsPinned);
         int normalCount = _tabs.Count - pinnedCount;
 
@@ -1498,8 +1502,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private void UpdateWindowTitle()
     {
         if (_activeTab is null) return;
-        var suffix = _isPrivate ? " — Michi Browser (Private)" : " — Michi Browser";
-        Title = _activeTab.IsBlankTab ? (_isPrivate ? "Michi Browser (Private)" : "Michi Browser") : _activeTab.DisplayTitle + suffix;
+        var suffix = _isPrivate ? " — Michi Browser (Incognito)" : " — Michi Browser";
+        Title = _activeTab.IsBlankTab ? (_isPrivate ? "Michi Browser (Incognito)" : "Michi Browser") : _activeTab.DisplayTitle + suffix;
     }
 
     private void RefreshBookmarksBar()
@@ -1863,6 +1867,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 or Key.OemPlus or Key.Add or Key.OemMinus or Key.Subtract or Key.D0 or Key.NumPad0)
                 return true;
 
+            if (shift && key == Key.P)
+                return true;
+
             if (!shift && key >= Key.D1 && key <= Key.D9)
                 return true;
         }
@@ -1887,7 +1894,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             if (shift && key == Key.T) { if (_closedTabs.TryPop(out var u)) await CreateTabAsync(u, true); return; }
             if (!shift && (key == Key.W || key == Key.F4)) { if (_activeTab is not null) await CloseTabAsync(_activeTab); return; }
             if (!shift && key == Key.N) { new MainWindow(false).Show(); return; }
-            if (shift && key == Key.N) { new MainWindow(true).Show(); return; }
+            if (shift && (key == Key.N || key == Key.P)) { OpenIncognitoWindow(); return; }
             if (key == Key.L) { FocusAddressBar(); return; }
             if (key == Key.R)
             {
@@ -2060,8 +2067,34 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     // ==================== UI BUTTON & POPUP HANDLERS ====================
 
+    private void OpenIncognitoWindow(string? url = null)
+    {
+        var work = SystemParameters.WorkArea;
+        double targetW = WindowState == WindowState.Normal ? Math.Clamp(Width, MinWidth, work.Width - 40) : Math.Min(1200, work.Width - 64);
+        double targetH = WindowState == WindowState.Normal ? Math.Clamp(Height, MinHeight, work.Height - 40) : Math.Min(780, work.Height - 64);
+
+        double baseLeft = WindowState == WindowState.Normal ? Left : work.Left + (work.Width - targetW) / 2.0;
+        double baseTop = WindowState == WindowState.Normal ? Top : work.Top + (work.Height - targetH) / 2.0;
+
+        double left = Math.Clamp(baseLeft + 32, work.Left, Math.Max(work.Left, work.Right - targetW));
+        double top = Math.Clamp(baseTop + 32, work.Top, Math.Max(work.Top, work.Bottom - targetH));
+
+        var incognitoWin = new MainWindow(isPrivate: true, initialUrl: url, initialLeft: left, initialTop: top)
+        {
+            Width = targetW,
+            Height = targetH,
+            Opacity = 0
+        };
+        incognitoWin.Show();
+        incognitoWin.Activate();
+        AnimateWindowOpacity(incognitoWin, 1.0, 140);
+    }
+
     private async void NewTabButton_Click(object sender, RoutedEventArgs e) =>
         await CreateTabAsync(App.SettingsService.Current.GetNewTabUrl(), select: true);
+
+    private void NewIncognitoTab_Click(object sender, RoutedEventArgs e) =>
+        OpenIncognitoWindow();
 
     private async void CloseTabButton_Click(object sender, RoutedEventArgs e)
     {
@@ -2649,6 +2682,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         ((sender as MenuItem)?.Parent as ContextMenu)?.Tag as BrowserTab;
 
     private async void TabMenu_Duplicate_Click(object sender, RoutedEventArgs e) { if (TabFromMenu(sender) is { } t) await CreateTabAsync(t.Url, true); }
+    private void TabMenu_OpenInIncognito_Click(object sender, RoutedEventArgs e)
+    {
+        if (TabFromMenu(sender) is { } t)
+            OpenIncognitoWindow(t.IsBlankTab ? null : t.Url);
+    }
     private void TabMenu_Pin_Click(object sender, RoutedEventArgs e)
     {
         if (TabFromMenu(sender) is { } t)
@@ -2947,7 +2985,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private async void Menu_NewTab_Click(object sender, RoutedEventArgs e) { MainMenuPopup.IsOpen = false; await CreateTabAsync(App.SettingsService.Current.GetNewTabUrl(), true); }
     private void Menu_NewWindow_Click(object sender, RoutedEventArgs e) { MainMenuPopup.IsOpen = false; new MainWindow(false).Show(); }
-    private void Menu_NewPrivateWindow_Click(object sender, RoutedEventArgs e) { MainMenuPopup.IsOpen = false; new MainWindow(true).Show(); }
+    private void Menu_NewPrivateWindow_Click(object sender, RoutedEventArgs e) { MainMenuPopup.IsOpen = false; OpenIncognitoWindow(); }
     private async void Menu_History_Click(object sender, RoutedEventArgs e) { MainMenuPopup.IsOpen = false; await OpenOrSwitchInternalTabAsync("aether://history"); }
     private async void Menu_Bookmarks_Click(object sender, RoutedEventArgs e) { MainMenuPopup.IsOpen = false; await OpenOrSwitchInternalTabAsync("aether://bookmarks"); }
     private async void Menu_Downloads_Click(object sender, RoutedEventArgs e) { MainMenuPopup.IsOpen = false; await OpenOrSwitchInternalTabAsync("aether://downloads"); }

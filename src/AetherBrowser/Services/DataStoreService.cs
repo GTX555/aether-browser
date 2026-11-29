@@ -166,23 +166,26 @@ public sealed class DataStoreService : IDisposable
         HistoryChanged?.Invoke();
     }
 
-    public void UpsertDownload(DownloadRecord record)
+    public void UpsertDownload(DownloadRecord record, bool persistToHistory = true)
     {
         lock (_dataLock)
         {
-            var idx = Downloads.FindIndex(d => d.Id == record.Id);
-            if (idx >= 0) Downloads[idx] = record;
-            else Downloads.Insert(0, record);
+            if (persistToHistory)
+            {
+                var idx = Downloads.FindIndex(d => d.Id == record.Id);
+                if (idx >= 0) Downloads[idx] = record;
+                else Downloads.Insert(0, record);
 
-            if (Downloads.Count > 500)
-                Downloads.RemoveRange(500, Downloads.Count - 500);
+                if (Downloads.Count > 500)
+                    Downloads.RemoveRange(500, Downloads.Count - 500);
+
+                _dirtyDownloads = true;
+                ScheduleDebouncedFlushLocked();
+            }
 
             var sIdx = SessionDownloads.FindIndex(d => d.Id == record.Id);
             if (sIdx >= 0) SessionDownloads[sIdx] = record;
             else SessionDownloads.Insert(0, record);
-
-            _dirtyDownloads = true;
-            ScheduleDebouncedFlushLocked();
         }
         DownloadsChanged?.Invoke();
     }

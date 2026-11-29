@@ -274,10 +274,16 @@ public sealed class AetherLifeSpanHandler : LifeSpanHandler
 /// </summary>
 public sealed class AetherDownloadHandler : DownloadHandler
 {
+    private readonly bool _isPrivate;
     private readonly ConcurrentDictionary<int, DownloadRecord> _active = new();
 
     public event Action<DownloadRecord>? DownloadStarted;
     public event Action<DownloadRecord>? DownloadUpdated;
+
+    public AetherDownloadHandler(bool isPrivate = false)
+    {
+        _isPrivate = isPrivate;
+    }
 
     protected override bool CanDownload(IWebBrowser chromiumWebBrowser, IBrowser browser, string url, string requestMethod) =>
         true;
@@ -317,7 +323,7 @@ public sealed class AetherDownloadHandler : DownloadHandler
 
         RunOnUi(() =>
         {
-            App.DataStore.UpsertDownload(record);
+            App.DataStore.UpsertDownload(record, persistToHistory: !_isPrivate);
             DownloadStarted?.Invoke(record);
         });
 
@@ -383,7 +389,7 @@ public sealed class AetherDownloadHandler : DownloadHandler
             record.State = state;
 
             if (terminal)
-                App.DataStore.UpsertDownload(record);
+                App.DataStore.UpsertDownload(record, persistToHistory: !_isPrivate);
 
             DownloadUpdated?.Invoke(record);
         });
@@ -636,5 +642,45 @@ public sealed class AetherFocusHandler : CefSharp.Wpf.HwndHost.FocusHandler
     {
         base.OnGotFocus(chromiumWebBrowser, browser);
         BrowserGotFocus?.Invoke();
+    }
+}
+
+/// <summary>
+/// Adds "Open link in Incognito window" to the native webpage right-click context menu.
+/// </summary>
+public sealed class AetherContextMenuHandler : ContextMenuHandler
+{
+    private const CefMenuCommand OpenLinkInIncognitoCmd = (CefMenuCommand)((int)CefMenuCommand.UserFirst + 1);
+
+    public event Action<string>? OpenUrlInIncognitoRequested;
+
+    protected override void OnBeforeContextMenu(
+        IWebBrowser chromiumWebBrowser,
+        IBrowser browser,
+        IFrame frame,
+        IContextMenuParams parameters,
+        IMenuModel model)
+    {
+        if (!string.IsNullOrWhiteSpace(parameters.LinkUrl))
+        {
+            model.InsertItemAt(0, OpenLinkInIncognitoCmd, "Open link in Incognito window");
+            model.InsertSeparatorAt(1);
+        }
+    }
+
+    protected override bool OnContextMenuCommand(
+        IWebBrowser chromiumWebBrowser,
+        IBrowser browser,
+        IFrame frame,
+        IContextMenuParams parameters,
+        CefMenuCommand commandId,
+        CefEventFlags eventFlags)
+    {
+        if (commandId == OpenLinkInIncognitoCmd && !string.IsNullOrWhiteSpace(parameters.LinkUrl))
+        {
+            OpenUrlInIncognitoRequested?.Invoke(parameters.LinkUrl);
+            return true;
+        }
+        return false;
     }
 }
