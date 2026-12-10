@@ -11,9 +11,9 @@
     <Product>Michi Browser</Product>
     <Company>Michi</Company>
     <Description>Ultra-lightweight, privacy-first, minimalist web browser</Description>
-    <Version>2.2.7</Version>
-    <AssemblyVersion>2.2.7.0</AssemblyVersion>
-    <FileVersion>2.2.7.0</FileVersion>
+    <Version>2.2.8</Version>
+    <AssemblyVersion>2.2.8.0</AssemblyVersion>
+    <FileVersion>2.2.8.0</FileVersion>
     <PlatformTarget>x64</PlatformTarget>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>

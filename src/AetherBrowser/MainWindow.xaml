@@ -56,10 +56,16 @@
                                 WindowChrome.IsHitTestVisibleInChrome="True">
                         <Border x:Name="PrivateBadge" Visibility="Collapsed"
                                 Background="{DynamicResource AccentSoftBrush}"
-                                CornerRadius="7" Padding="7,2" Margin="0,0,6,0">
-                            <StackPanel Orientation="Horizontal">
+                                BorderBrush="{DynamicResource BorderBrush}"
+                                BorderThickness="1"
+                                CornerRadius="7" Padding="7,3" Margin="0,0,6,0"
+                                Cursor="Hand"
+                                MouseLeftButtonUp="TorBadge_Click"
+                                ToolTip="Incognito Tor Network status &amp; controls">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Ellipse x:Name="TorStatusDot" Width="6" Height="6" Fill="#F59E0B" Margin="0,0,5,0" VerticalAlignment="Center"/>
                                 <controls:LucideIcon IconKey="Icon.EyeOff" Size="11" IconBrush="{DynamicResource AccentBrush}" Margin="0,0,4,0"/>
-                                <TextBlock Text="Incognito" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}"/>
+                                <TextBlock x:Name="PrivateBadgeText" Text="Incognito · Tor" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/>
                             </StackPanel>
                         </Border>
                         <Button x:Name="SidebarToggleBtn" Style="{StaticResource IconButtonStyle}" Width="28" Height="28" Click="ToggleVerticalTabs_Click" ToolTip="Toggle Vertical Tabs">
@@ -464,32 +470,56 @@
                 </ScrollViewer>
             </Border>
 
-            <!-- ROW 2: Auto-Update Notification Banner -->
-            <Border x:Name="UpdateBanner"
-                    Grid.Row="2"
-                    Visibility="Collapsed"
-                    Background="{DynamicResource AccentSoftBrush}"
-                    BorderBrush="{DynamicResource AccentBrush}"
-                    BorderThickness="0,0,0,1"
-                    Padding="14,7">
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="Auto"/>
-                    </Grid.ColumnDefinitions>
-                    <controls:LucideIcon Grid.Column="0" IconKey="Icon.Sparkles" Size="15" IconBrush="{DynamicResource AccentBrush}" Margin="0,0,8,0"/>
-                    <TextBlock x:Name="UpdateBannerText" Grid.Column="1" VerticalAlignment="Center" FontSize="12.5" FontWeight="Medium"/>
-                    <StackPanel Grid.Column="2" Orientation="Horizontal">
-                        <Button Style="{StaticResource PillButtonStyle}" Background="{DynamicResource AccentBrush}" Foreground="#111113" Padding="12,3" Margin="0,0,6,0" Click="InstallUpdateBanner_Click">
-                            <TextBlock Text="Update &amp; Restart" FontSize="12" FontWeight="SemiBold"/>
+            <!-- ROW 2: Auto-Update & Tor Connection Banners -->
+            <StackPanel Grid.Row="2">
+                <Border x:Name="TorStatusBanner"
+                        Visibility="Collapsed"
+                        Background="{DynamicResource SurfaceBrush}"
+                        BorderBrush="{DynamicResource BorderBrush}"
+                        BorderThickness="0,0,0,1"
+                        Padding="14,6">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="140"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <controls:LucideIcon Grid.Column="0" IconKey="Icon.ShieldCheck" Size="14" IconBrush="{DynamicResource AccentBrush}" Margin="0,0,8,0"/>
+                        <TextBlock x:Name="TorBannerText" Grid.Column="1" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource TextBrush}" Text="Connecting to Tor Network..."/>
+                        <ProgressBar x:Name="TorBannerProgress" Grid.Column="2" Height="5" Margin="10,0" VerticalAlignment="Center" Maximum="100" Value="0"
+                                     BorderThickness="0" Background="{DynamicResource Surface2Brush}" Foreground="{DynamicResource AccentBrush}"/>
+                        <Button x:Name="TorBannerRetryBtn" Grid.Column="3" Style="{StaticResource PillButtonStyle}" Background="{DynamicResource Surface2Brush}" Padding="10,2" Visibility="Collapsed" Click="TorPopup_Retry_Click">
+                            <TextBlock Text="Retry" FontSize="11.5"/>
                         </Button>
-                        <Button Style="{StaticResource IconButtonStyle}" Width="24" Height="24" Click="DismissUpdateBanner_Click" ToolTip="Dismiss">
-                            <controls:LucideIcon IconKey="Icon.X" Size="12"/>
-                        </Button>
-                    </StackPanel>
-                </Grid>
-            </Border>
+                    </Grid>
+                </Border>
+
+                <Border x:Name="UpdateBanner"
+                        Visibility="Collapsed"
+                        Background="{DynamicResource AccentSoftBrush}"
+                        BorderBrush="{DynamicResource AccentBrush}"
+                        BorderThickness="0,0,0,1"
+                        Padding="14,7">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <controls:LucideIcon Grid.Column="0" IconKey="Icon.Sparkles" Size="15" IconBrush="{DynamicResource AccentBrush}" Margin="0,0,8,0"/>
+                        <TextBlock x:Name="UpdateBannerText" Grid.Column="1" VerticalAlignment="Center" FontSize="12.5" FontWeight="Medium"/>
+                        <StackPanel Grid.Column="2" Orientation="Horizontal">
+                            <Button Style="{StaticResource PillButtonStyle}" Background="{DynamicResource AccentBrush}" Foreground="#111113" Padding="12,3" Margin="0,0,6,0" Click="InstallUpdateBanner_Click">
+                                <TextBlock Text="Update &amp; Restart" FontSize="12" FontWeight="SemiBold"/>
+                            </Button>
+                            <Button Style="{StaticResource IconButtonStyle}" Width="24" Height="24" Click="DismissUpdateBanner_Click" ToolTip="Dismiss">
+                                <controls:LucideIcon IconKey="Icon.X" Size="12"/>
+                            </Button>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+            </StackPanel>
 
             <!-- ROW 3: Find-in-Page Bar (Ctrl+F) -->
             <Border x:Name="FindBar"
@@ -1085,6 +1115,54 @@
                     </StackPanel>
                 </Border>
             </Popup>
+            <!-- POPUP 6: Incognito Tor Network Status & Controls -->
+            <Popup x:Name="TorPopup"
+                   PlacementTarget="{Binding ElementName=PrivateBadge}"
+                   Placement="Custom"
+                   StaysOpen="False"
+                   AllowsTransparency="True">
+                <Border Width="300"
+                        Background="{DynamicResource SurfaceBrush}"
+                        BorderBrush="{DynamicResource BorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="12"
+                        Padding="12">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="2,0,0,8">
+                            <controls:LucideIcon IconKey="Icon.ShieldCheck" Size="16" IconBrush="{DynamicResource AccentBrush}" Margin="0,0,8,0"/>
+                            <TextBlock Text="Incognito Tor Network" FontWeight="SemiBold" FontSize="13.5"/>
+                        </StackPanel>
+                        <TextBlock x:Name="TorPopupStatusText" Text="Connecting to Tor..." FontSize="12" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" Margin="2,0,0,4"/>
+                        <TextBlock x:Name="TorPopupDetailText" Text="Routes all Incognito traffic &amp; .onion DNS over Tor SOCKS5." FontSize="11" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="2,0,0,10"/>
+
+                        <Button x:Name="TorPopupToggleBtn" Style="{StaticResource MenuRowButtonStyle}" Background="{DynamicResource AccentSoftBrush}" Margin="0,0,0,4" Click="TorPopup_Toggle_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <controls:LucideIcon IconKey="Icon.Globe" Size="13" Margin="0,0,8,0"/>
+                                <TextBlock x:Name="TorPopupToggleText" Text="Tor Network: ON" FontWeight="Medium"/>
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="TorPopupNewCircuitBtn" Style="{StaticResource MenuRowButtonStyle}" Margin="0,0,0,2" Click="TorPopup_NewCircuit_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <controls:LucideIcon IconKey="Icon.RefreshCw" Size="13" Margin="0,0,8,0"/>
+                                <TextBlock Text="New Tor Circuit (New Exit IP)"/>
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="TorPopupCheckBtn" Style="{StaticResource MenuRowButtonStyle}" Margin="0,0,0,2" Click="TorPopup_CheckTor_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <controls:LucideIcon IconKey="Icon.ExternalLink" Size="13" Margin="0,0,8,0"/>
+                                <TextBlock Text="Verify Tor IP (check.torproject.org)"/>
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="TorPopupRetryBtn" Style="{StaticResource MenuRowButtonStyle}" Visibility="Collapsed" Click="TorPopup_Retry_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <controls:LucideIcon IconKey="Icon.RefreshCw" Size="13" Margin="0,0,8,0"/>
+                                <TextBlock Text="Retry Tor Connection"/>
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                </Border>
+            </Popup>
+
             <!-- POPUP 5: Floating Tab Tear-Off Preview Pill -->
             <Popup x:Name="TabTearOffPopup"
                    Placement="Absolute"

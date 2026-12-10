@@ -94,7 +94,8 @@ public sealed class PrivacyEngine
     private static readonly string[] HeuristicTrackerPaths =
     {
         "/pagead/", "/ads/js/", "/adserver", "/pixel.gif", "/track.gif",
-        "/beacon.js", "/analytics.js", "/gtag/js", "/fbevents.js"
+        "/beacon.js", "/analytics.js", "/gtag/js", "/fbevents.js",
+        "/api/stats/ads", "/ptracking", "/get_midroll_info", "/youtubei/v1/player/ad_break"
     };
 
     public long TotalBlockedLifetime => Interlocked.Read(ref _totalBlockedLifetime);

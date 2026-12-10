@@ -154,7 +154,8 @@ public sealed class AetherRequestHandler : RequestHandler
         if (!Uri.TryCreate(url, UriKind.Absolute, out var u)) return false;
         return u.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase) ||
                u.Host == "127.0.0.1" ||
-               u.Host == "::1";
+               u.Host == "::1" ||
+               u.Host.EndsWith(".onion", StringComparison.OrdinalIgnoreCase);
     }
 }
 

@@ -282,9 +282,10 @@ public sealed class CefHostService
     }
 
     /// <summary>
-    /// Creates an isolated in-memory RequestContext for Private Windows (zero disk cache, zero persisted cookies/storage).
+    /// Creates an isolated in-memory RequestContext for Incognito Windows (zero disk cache, zero persisted cookies/storage,
+    /// and optional fail-closed Tor SOCKS5 routing).
     /// </summary>
-    public IRequestContext CreatePrivateRequestContext(AetherSettings settings)
+    public IRequestContext CreatePrivateRequestContext(AetherSettings settings, int? torSocksPort = null)
     {
         var isGerman = !string.IsNullOrWhiteSpace(settings.Language) &&
                        settings.Language.Equals("de", StringComparison.OrdinalIgnoreCase);
@@ -299,8 +300,60 @@ public sealed class CefHostService
         };
 
         var ctx = new RequestContext(rcSettings);
-        ApplyRuntimePreferences(ctx, settings);
+        ApplyRuntimePreferences(ctx, settings, torSocksPort);
         return ctx;
+    }
+
+    /// <summary>
+    /// Explicitly configures (or clears) SOCKS5 Tor proxy on an Incognito RequestContext and awaits confirmation on CEF's UI thread
+    /// so no network request can ever race ahead and leak the user's real IP.
+    /// </summary>
+    public static Task ConfigureProxyAsync(IRequestContext? context, int? torSocksPort)
+    {
+        if (context is null || context.IsDisposed || Cef.IsInitialized != true)
+            return Task.CompletedTask;
+
+        var tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Cef.PostAction(CefThreadIds.TID_UI, () =>
+        {
+            try
+            {
+                if (!context.IsDisposed)
+                {
+                    ApplyProxyPreferenceOnUiThread(context, torSocksPort);
+                }
+            }
+            catch { }
+            finally
+            {
+                tcs.TrySetResult();
+            }
+        });
+        return tcs.Task;
+    }
+
+    private static void ApplyProxyPreferenceOnUiThread(IRequestContext context, int? torSocksPort)
+    {
+        if (torSocksPort is > 0)
+        {
+            var proxy = new Dictionary<string, object>
+            {
+                ["mode"] = "fixed_servers",
+                ["server"] = $"socks5://127.0.0.1:{torSocksPort}"
+            };
+            TrySetPref(context, "proxy", proxy);
+            // Force strict WebRTC & zero DNS preconnect inside Tor Incognito to prevent IP/DNS leaks
+            TrySetPref(context, "webrtc.ip_handling_policy", "disable_non_proxied_udp");
+            TrySetPref(context, "net.network_prediction_options", 2);
+        }
+        else
+        {
+            var direct = new Dictionary<string, object>
+            {
+                ["mode"] = "system"
+            };
+            TrySetPref(context, "proxy", direct);
+        }
     }
 
     public IRequestContext? GetGlobalRequestContext() =>
@@ -327,7 +380,7 @@ public sealed class CefHostService
     /// <summary>
     /// Applies live Chromium RequestContext preferences on the CEF UI thread (cookies, DNT, autofill, passwords, SafeBrowsing, preconnect, WebRTC).
     /// </summary>
-    public static void ApplyRuntimePreferences(IRequestContext? context, AetherSettings settings)
+    public static void ApplyRuntimePreferences(IRequestContext? context, AetherSettings settings, int? torSocksPort = null)
     {
         if (context is null || context.IsDisposed || Cef.IsInitialized != true)
             return;
@@ -349,6 +402,9 @@ public sealed class CefHostService
             TrySetPref(context, "net.network_prediction_options", settings.DisablePreconnect ? 2 : 0);
             TrySetPref(context, "webrtc.ip_handling_policy",
                 settings.BlockWebRtcIpLeak ? "disable_non_proxied_udp" : "default");
+
+            if (torSocksPort is > 0)
+                ApplyProxyPreferenceOnUiThread(context, torSocksPort);
 
             if (!string.IsNullOrWhiteSpace(settings.DownloadDirectory) && Directory.Exists(settings.DownloadDirectory))
                 TrySetPref(context, "download.default_directory", settings.DownloadDirectory);

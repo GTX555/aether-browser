@@ -650,6 +650,7 @@ function sectionsHtml() {
         ${toggleRow('SpoofHardwareInfo', 'Normalize CPU, RAM & Block Battery API', 'Report generic hardwareConcurrency/deviceMemory and block Battery API')}
         ${toggleRow('BlockWebRtcIpLeak', 'WebRTC IP Leak Protection', 'Restrict non-proxied UDP candidates to protect your real local/VPN IP')}
         ${toggleRow('HttpsOnlyMode', 'HTTPS-Only Mode', 'Automatically upgrade insecure http:// navigations to https://')}
+        ${toggleRow('UseTorInIncognito', 'Route Incognito Windows Through Tor Network', 'Automatically connect Incognito windows via the open-source Tor SOCKS5 onion network (supports .onion sites, zero IP leaks)')}
         ${toggleRow('BlockThirdPartyCookies', 'Strict Tracking & Third-Party Cookie Prevention', 'Block cross-site tracking storage and third-party cookies in CEF / Chromium')}
         ${toggleRow('SendGlobalPrivacyControl', 'Send Global Privacy Control (Sec-GPC: 1)', 'Signal legally binding opt-out of data selling/sharing')}
         ${toggleRow('SendDoNotTrack', 'Send Do Not Track (DNT: 1)', 'Attach DNT header to outgoing web requests')}

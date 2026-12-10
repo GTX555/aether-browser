@@ -40,7 +40,10 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private readonly Action _onDownloadsChanged;
     private readonly Action<UpdateInfo> _onUpdateStatusChanged;
     private readonly Action<int> _onUpdateProgressChanged;
+    private readonly Action<TorStatusSnapshot>? _onTorStatusChanged;
     private IRequestContext? _privateRequestContext;
+    private bool _torEnabledForWindow;
+    private bool _torAcquired;
     private BrowserTab? _activeTab;
     private bool _isUpdatingAddressBox;
     private bool _isFullscreen;
@@ -124,12 +127,22 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         DownloadsPopup.CustomPopupPlacementCallback = RightAlignPopupBelow;
         MainMenuPopup.CustomPopupPlacementCallback = RightAlignPopupBelow;
         PrivacyPopup.CustomPopupPlacementCallback = LeftAlignPopupBelow;
+        TorPopup.CustomPopupPlacementCallback = LeftAlignPopupBelow;
         AutocompletePopup.CustomPopupPlacementCallback = LeftAlignPopupBelow;
 
         if (_isPrivate)
         {
             PrivateBadge.Visibility = Visibility.Visible;
             Title = "Michi Browser (Incognito)";
+            _torEnabledForWindow = App.SettingsService.Current.UseTorInIncognito;
+            _onTorStatusChanged = snap => Dispatcher.BeginInvoke(() => UpdateTorUi(snap));
+            App.Tor.StatusChanged += _onTorStatusChanged;
+            if (_torEnabledForWindow)
+            {
+                App.Tor.AcquireAndStart();
+                _torAcquired = true;
+            }
+            UpdateTorUi(App.Tor.Status);
         }
 
         _onSettingsChanged = s => Dispatcher.BeginInvoke(() => ApplySettingsToChrome(s));
@@ -258,6 +271,13 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         App.DataStore.DownloadsChanged -= _onDownloadsChanged;
         App.Updates.UpdateStatusChanged -= _onUpdateStatusChanged;
         App.Updates.DownloadProgressChanged -= _onUpdateProgressChanged;
+        if (_onTorStatusChanged is not null)
+            App.Tor.StatusChanged -= _onTorStatusChanged;
+        if (_torAcquired)
+        {
+            _torAcquired = false;
+            App.Tor.Release();
+        }
 
         if (!_isPrivate)
         {
@@ -459,7 +479,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 Panel.SetZIndex(initBrowser, 10);
                 initBrowser.Visibility = Visibility.Visible;
                 BringBrowserHwndToTop(initBrowser);
-                NavigateTabCore(tab, tab.Url);
+                await WaitForTorIfNeededAsync(tab, tab.Url);
+                if (tab.Browser is { IsDisposed: false, IsBrowserInitialized: true })
+                    NavigateTabCore(tab, tab.Url);
             }
         }
         else
@@ -499,7 +521,10 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private IRequestContext GetOrCreatePrivateRequestContext(AetherSettings settings)
     {
         if (_privateRequestContext is null || _privateRequestContext.IsDisposed)
-            _privateRequestContext = App.CefHost.CreatePrivateRequestContext(settings);
+        {
+            int? torPort = _torEnabledForWindow ? App.Tor.EnsurePortsReserved() : null;
+            _privateRequestContext = App.CefHost.CreatePrivateRequestContext(settings, torPort);
+        }
         return _privateRequestContext;
     }
 
@@ -541,7 +566,13 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         };
 
         if (_isPrivate)
-            browser.RequestContext = GetOrCreatePrivateRequestContext(s);
+        {
+            var ctx = GetOrCreatePrivateRequestContext(s);
+            browser.RequestContext = ctx;
+            // Lock Tor SOCKS5 preference on CEF UI thread before browser initializes (fail-closed, zero IP leak)
+            if (_torEnabledForWindow)
+                await CefHostService.ConfigureProxyAsync(ctx, App.Tor.EnsurePortsReserved());
+        }
 
         // Wire CEF handlers before adding to visual tree so every request/navigation is intercepted from frame 0
         var requestHandler = new AetherRequestHandler(tab);
@@ -711,7 +742,30 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             }
         }
 
-        NavigateTabCore(tab, url);
+        await WaitForTorIfNeededAsync(tab, url);
+        if (tab.Browser is { IsDisposed: false, IsBrowserInitialized: true })
+            NavigateTabCore(tab, url);
+    }
+
+    private async Task WaitForTorIfNeededAsync(BrowserTab tab, string url)
+    {
+        if (!_isPrivate || !_torEnabledForWindow || App.Tor.IsConnected)
+            return;
+        if (string.IsNullOrWhiteSpace(url) ||
+            url.Equals("about:blank", StringComparison.OrdinalIgnoreCase) ||
+            url.StartsWith("aether://", StringComparison.OrdinalIgnoreCase) ||
+            url.StartsWith("chrome://", StringComparison.OrdinalIgnoreCase))
+            return;
+
+        tab.Title = "Connecting to Tor...";
+        tab.IsLoading = true;
+        if (tab == _activeTab)
+        {
+            SyncToolbarToActiveTab();
+            UpdateAddressProgress(0.2, isLoading: true);
+        }
+
+        await App.Tor.WaitUntilConnectedAsync(TimeSpan.FromSeconds(45));
     }
 
     private void NavigateTabCore(BrowserTab tab, string rawInput)
@@ -793,11 +847,14 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             trimmed.StartsWith("file://", StringComparison.OrdinalIgnoreCase))
             return trimmed;
 
-        // Check if it looks like a domain / IP / localhost (no spaces, has dot or localhost:port)
+        // Check if it looks like a domain / IP / localhost / .onion (no spaces, has dot or localhost:port)
         if (!trimmed.Contains(' ') &&
             (trimmed.Contains('.') || trimmed.StartsWith("localhost", StringComparison.OrdinalIgnoreCase)))
         {
-            var scheme = trimmed.StartsWith("localhost", StringComparison.OrdinalIgnoreCase) ? "http://" : "https://";
+            var isPlainHttpHost = trimmed.StartsWith("localhost", StringComparison.OrdinalIgnoreCase) ||
+                                  trimmed.EndsWith(".onion", StringComparison.OrdinalIgnoreCase) ||
+                                  trimmed.Contains(".onion/", StringComparison.OrdinalIgnoreCase);
+            var scheme = isPlainHttpHost ? "http://" : "https://";
             if (Uri.TryCreate(scheme + trimmed, UriKind.Absolute, out var uri))
                 return uri.AbsoluteUri;
         }
@@ -808,7 +865,10 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private static bool IsLocalHost(string url)
     {
         if (!Uri.TryCreate(url, UriKind.Absolute, out var u)) return false;
-        return u.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase) || u.Host == "127.0.0.1" || u.Host == "::1";
+        return u.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase) ||
+               u.Host == "127.0.0.1" ||
+               u.Host == "::1" ||
+               u.Host.EndsWith(".onion", StringComparison.OrdinalIgnoreCase);
     }
 
     // ==================== CEF BROWSER EVENTS ====================
@@ -3066,6 +3126,143 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         bool findNext = string.Equals(_lastFindQuery, q, StringComparison.Ordinal);
         _lastFindQuery = q;
         b.Find(q, forward: forward, matchCase: false, findNext: findNext);
+    }
+
+    // Tor Network UI & Controls (Incognito windows only)
+    private void UpdateTorUi(TorStatusSnapshot snap)
+    {
+        if (!_isPrivate) return;
+
+        if (!_torEnabledForWindow)
+        {
+            TorStatusDot.Fill = (Brush)FindResource("MutedBrush");
+            PrivateBadgeText.Text = "Incognito";
+            TorStatusBanner.Visibility = Visibility.Collapsed;
+            TorPopupStatusText.Text = "Tor routing is paused for this Incognito window (direct connection).";
+            TorPopupDetailText.Text = "Cookies, cache, and history are still kept strictly in memory.";
+            TorPopupToggleText.Text = "Tor Network: OFF";
+            TorPopupToggleBtn.Background = (Brush)FindResource("Surface2Brush");
+            TorPopupNewCircuitBtn.IsEnabled = false;
+            TorPopupRetryBtn.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        TorPopupToggleText.Text = "Tor Network: ON";
+        TorPopupToggleBtn.Background = (Brush)FindResource("AccentSoftBrush");
+
+        switch (snap.State)
+        {
+            case TorConnectionState.Connected:
+                TorStatusDot.Fill = CreateFrozenBrush(Color.FromRgb(0x10, 0xB9, 0x81)); // Emerald green
+                PrivateBadgeText.Text = "Incognito · Tor";
+                TorStatusBanner.Visibility = Visibility.Collapsed;
+                TorPopupStatusText.Text = "Connected to Tor Network";
+                TorPopupDetailText.Text = $"All Incognito traffic & .onion DNS routed via SOCKS5 127.0.0.1:{snap.SocksPort}.";
+                TorPopupNewCircuitBtn.IsEnabled = true;
+                TorPopupRetryBtn.Visibility = Visibility.Collapsed;
+                break;
+
+            case TorConnectionState.Downloading:
+            case TorConnectionState.Bootstrapping:
+                TorStatusDot.Fill = CreateFrozenBrush(Color.FromRgb(0xF5, 0x9E, 0x0B)); // Amber
+                PrivateBadgeText.Text = snap.ProgressPercent > 0 ? $"Tor · {snap.ProgressPercent}%" : "Tor · Connecting";
+                TorBannerText.Text = snap.Message;
+                TorBannerProgress.Value = snap.ProgressPercent;
+                TorBannerRetryBtn.Visibility = Visibility.Collapsed;
+                TorStatusBanner.Visibility = Visibility.Visible;
+                TorPopupStatusText.Text = snap.Message;
+                TorPopupDetailText.Text = "Waiting for Tor onion circuit before loading external pages (fail-closed — zero IP leak).";
+                TorPopupNewCircuitBtn.IsEnabled = false;
+                TorPopupRetryBtn.Visibility = Visibility.Collapsed;
+                break;
+
+            case TorConnectionState.Error:
+                TorStatusDot.Fill = CreateFrozenBrush(Color.FromRgb(0xEF, 0x44, 0x44)); // Red
+                PrivateBadgeText.Text = "Tor · Error";
+                TorBannerText.Text = snap.Message;
+                TorBannerProgress.Value = 0;
+                TorBannerRetryBtn.Visibility = Visibility.Visible;
+                TorStatusBanner.Visibility = Visibility.Visible;
+                TorPopupStatusText.Text = snap.Message;
+                TorPopupDetailText.Text = "Traffic stays blocked to prevent leaking your IP. Retry or turn Tor OFF.";
+                TorPopupNewCircuitBtn.IsEnabled = false;
+                TorPopupRetryBtn.Visibility = Visibility.Visible;
+                break;
+
+            default:
+                TorStatusDot.Fill = (Brush)FindResource("MutedBrush");
+                PrivateBadgeText.Text = "Tor · Off";
+                TorStatusBanner.Visibility = Visibility.Collapsed;
+                TorPopupStatusText.Text = "Tor daemon is stopped.";
+                TorPopupNewCircuitBtn.IsEnabled = false;
+                TorPopupRetryBtn.Visibility = Visibility.Visible;
+                break;
+        }
+    }
+
+    private void TorBadge_Click(object sender, MouseButtonEventArgs e)
+    {
+        if (!_isPrivate) return;
+        UpdateTorUi(App.Tor.Status);
+        TorPopup.IsOpen = !TorPopup.IsOpen;
+    }
+
+    private async void TorPopup_Toggle_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_isPrivate) return;
+        _torEnabledForWindow = !_torEnabledForWindow;
+
+        if (_torEnabledForWindow)
+        {
+            if (!_torAcquired)
+            {
+                App.Tor.AcquireAndStart();
+                _torAcquired = true;
+            }
+            if (_privateRequestContext is { IsDisposed: false } ctx)
+                await CefHostService.ConfigureProxyAsync(ctx, App.Tor.EnsurePortsReserved());
+        }
+        else
+        {
+            if (_privateRequestContext is { IsDisposed: false } ctx)
+                await CefHostService.ConfigureProxyAsync(ctx, null);
+            if (_torAcquired)
+            {
+                _torAcquired = false;
+                App.Tor.Release();
+            }
+        }
+
+        UpdateTorUi(App.Tor.Status);
+    }
+
+    private async void TorPopup_NewCircuit_Click(object sender, RoutedEventArgs e)
+    {
+        var (_, msg) = await App.Tor.RequestNewCircuitAsync();
+        TorPopupStatusText.Text = msg;
+    }
+
+    private async void TorPopup_CheckTor_Click(object sender, RoutedEventArgs e)
+    {
+        TorPopup.IsOpen = false;
+        if (_activeTab is not null)
+            await NavigateTabAsync(_activeTab, "https://check.torproject.org/");
+    }
+
+    private void TorPopup_Retry_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_isPrivate) return;
+        _torEnabledForWindow = true;
+        if (!_torAcquired)
+        {
+            App.Tor.AcquireAndStart();
+            _torAcquired = true;
+        }
+        else
+        {
+            App.Tor.RetryStart();
+        }
+        UpdateTorUi(App.Tor.Status);
     }
 
     // Update Banner

@@ -15,6 +15,7 @@ public partial class App : Application
     public static MemoryService Memory { get; private set; } = null!;
     public static UpdateService Updates { get; private set; } = null!;
     public static CefHostService CefHost { get; private set; } = null!;
+    public static TorService Tor { get; private set; } = null!;
     public static InternalPagesService InternalPages { get; private set; } = null!;
     public static FaviconService Favicons { get; private set; } = null!;
 
@@ -31,6 +32,7 @@ public partial class App : Application
         Updates = new UpdateService(SettingsService);
         InternalPages = new InternalPagesService();
         Favicons = new FaviconService(SettingsService.DataDirectory);
+        Tor = new TorService(SettingsService.DataDirectory);
 
         // Initialize 100% Open-Source CEF (Chrome Runtime) once before any browser window opens
         CefHost = new CefHostService(SettingsService.DataDirectory);
@@ -90,6 +92,7 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        try { Tor?.Dispose(); } catch { }
         try { DataStore?.Flush(); } catch { }
         try { CefHost?.Shutdown(); } catch { }
         base.OnExit(e);

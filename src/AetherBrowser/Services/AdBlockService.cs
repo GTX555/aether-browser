@@ -259,16 +259,25 @@ public sealed class AdBlockService
       [data-ad-slot], [data-google-query-id], [aria-label="Advertisement"],
       ytd-ad-slot-renderer,
       ytd-promoted-sparkles-web-renderer,
+      ytd-promoted-sparkles-text-search-renderer,
       ytd-promoted-video-renderer,
       ytd-display-ad-renderer,
       ytd-companion-slot-renderer,
+      ytd-action-companion-ad-renderer,
       ytd-in-feed-ad-layout-renderer,
       ytd-banner-promo-renderer,
+      ytd-statement-banner-renderer,
+      ytd-mealbar-promo-renderer,
+      yt-mealbar-promo-renderer,
+      ytd-engagement-panel-section-list-renderer[target-id="engagement-panel-ads"],
       #masthead-ad,
       #player-ads,
       .ytp-ad-overlay-container,
+      .ytp-ad-image-overlay,
       .ytp-ad-text-overlay,
-      .ytp-ad-message-container {
+      .ytp-ad-message-container,
+      .ytp-ad-action-interstitial-background-container,
+      .ytp-ad-survey-interstitial {
         display: none !important;
         visibility: hidden !important;
         height: 0 !important;
@@ -287,29 +296,134 @@ public sealed class AdBlockService
     inject();
     document.addEventListener('DOMContentLoaded', inject, { once: true });
 
-    // Event-driven YouTube video-ad auto-skipper (zero idle CPU burn — no polling timers)
+    // Multi-layer YouTube video + static/program interstitial ad blocker (zero idle CPU)
     if (host.endsWith('youtube.com')) {
-      const SKIP_SEL = '.ytp-skip-ad-button, .ytp-ad-skip-button, .ytp-ad-skip-button-modern';
+      const stripAds = (obj) => {
+        if (!obj || typeof obj !== 'object') return obj;
+        try {
+          if (Array.isArray(obj.adPlacements)) obj.adPlacements = [];
+          if (Array.isArray(obj.playerAds)) obj.playerAds = [];
+          if (Array.isArray(obj.adSlots)) obj.adSlots = [];
+          if ('adBreakHeartbeatParams' in obj) delete obj.adBreakHeartbeatParams;
+          if (obj.playerResponse && typeof obj.playerResponse === 'object') stripAds(obj.playerResponse);
+        } catch(e){}
+        return obj;
+      };
+
+      // Layer 1: Strip adPlacements / playerAds / adSlots from initial & dynamic player responses
+      try {
+        if (window.ytInitialPlayerResponse) {
+          stripAds(window.ytInitialPlayerResponse);
+        } else {
+          let _ytInitResp;
+          Object.defineProperty(window, 'ytInitialPlayerResponse', {
+            configurable: true,
+            get() { return _ytInitResp; },
+            set(v) { _ytInitResp = stripAds(v); }
+          });
+        }
+      } catch(e){}
+
+      try {
+        const origFetch = window.fetch;
+        if (typeof origFetch === 'function') {
+          window.fetch = function(input, init) {
+            const url = typeof input === 'string' ? input : (input && input.url ? input.url : '');
+            const isYtPlayer = url.includes('/youtubei/v1/player') || url.includes('/youtubei/v1/next');
+            const p = origFetch.apply(this, arguments);
+            if (!isYtPlayer) return p;
+            return p.then(async (res) => {
+              try {
+                const ct = (res.headers && res.headers.get('content-type')) || '';
+                if (!ct.includes('json')) return res;
+                const clone = res.clone();
+                const data = await clone.json();
+                stripAds(data);
+                return new Response(JSON.stringify(data), {
+                  status: res.status,
+                  statusText: res.statusText,
+                  headers: res.headers
+                });
+              } catch(e) { return res; }
+            });
+          };
+        }
+      } catch(e){}
+
+      // Layer 2: Event-driven DOM skipper for video ads AND static/app interstitial end-cards
+      const SKIP_SEL = [
+        'button.ytp-skip-ad-button',
+        'button.ytp-ad-skip-button',
+        'button.ytp-ad-skip-button-modern',
+        '.ytp-skip-ad-button',
+        '.ytp-ad-skip-button',
+        '.ytp-ad-skip-button-modern',
+        '.ytp-ad-skip-button-slot button',
+        '[id^="skip-button"] button',
+        '.ytp-ad-overlay-close-button'
+      ].join(', ');
+      const INTERSTITIAL_SEL = '.ytp-ad-action-interstitial, .ytp-ad-player-overlay-layout, .ytp-ad-survey-interstitial, .ytp-ad-module > *';
+
       let observedPlayer = null;
       let classObserver = null;
-      let adDomObserver = null;
+      let adModuleObserver = null;
       let bootObserver = null;
+      let activeBurstTimer = null;
+      let savedMuted = null;
+
+      const fireClick = (el) => {
+        if (!el) return;
+        try {
+          el.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true }));
+          el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+          el.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true }));
+          el.click();
+        } catch(e){}
+      };
+
+      const hasActiveAdUi = (player) => {
+        if (!player) return false;
+        if (player.classList.contains('ad-showing') || player.classList.contains('ad-interrupting')) return true;
+        if (player.querySelector(SKIP_SEL)) return true;
+        const inter = player.querySelector('.ytp-ad-action-interstitial, .ytp-ad-survey-interstitial');
+        if (inter && inter.offsetParent !== null) return true;
+        const adMod = player.querySelector('.ytp-ad-module');
+        if (adMod && adMod.children.length > 0 && adMod.innerText && adMod.innerText.trim().length > 0) return true;
+        return false;
+      };
+
+      const stopBurst = () => {
+        if (activeBurstTimer) { clearInterval(activeBurstTimer); activeBurstTimer = null; }
+      };
 
       const handleAdState = (player) => {
         try {
-          const isAd = player.classList.contains('ad-showing') || player.classList.contains('ad-interrupting');
+          const isAdClass = player.classList.contains('ad-showing') || player.classList.contains('ad-interrupting');
+          const isAd = isAdClass || hasActiveAdUi(player);
+
           if (!isAd) {
-            if (adDomObserver) { adDomObserver.disconnect(); adDomObserver = null; }
+            stopBurst();
+            if (savedMuted !== null) {
+              const vid = player.querySelector('video');
+              if (vid) {
+                vid.muted = savedMuted;
+                if (vid.paused && vid.readyState >= 2) vid.play().catch(()=>{});
+              }
+              savedMuted = null;
+            }
             return;
           }
 
-          const clickSkip = () => {
-            const skip = player.querySelector(SKIP_SEL);
-            if (skip) skip.click();
+          const clickAllSkips = () => {
+            const buttons = player.querySelectorAll(SKIP_SEL);
+            buttons.forEach(btn => fireClick(btn));
           };
+
           const fastForward = () => {
+            if (!isAdClass) return;
             const vid = player.querySelector('video');
             if (!vid) return;
+            if (savedMuted === null) savedMuted = vid.muted;
             vid.muted = true;
             if (isFinite(vid.duration) && vid.duration > 0) {
               vid.currentTime = vid.duration;
@@ -323,21 +437,24 @@ public sealed class AdBlockService
             }
           };
 
-          clickSkip();
+          clickAllSkips();
           fastForward();
 
-          // Only observe player subtree while an ad is actively showing
-          if (!adDomObserver) {
-            const adHost = player.querySelector('.ytp-ad-module') || player;
-            adDomObserver = new MutationObserver(() => {
-              if (!player.classList.contains('ad-showing') && !player.classList.contains('ad-interrupting')) {
-                if (adDomObserver) { adDomObserver.disconnect(); adDomObserver = null; }
+          // Short burst ONLY while an ad or static interstitial is actively present (auto-stops immediately when gone)
+          if (!activeBurstTimer) {
+            let ticks = 0;
+            activeBurstTimer = setInterval(() => {
+              ticks++;
+              if (!hasActiveAdUi(player) || ticks > 50) {
+                stopBurst();
+                handleAdState(player);
                 return;
               }
-              clickSkip();
-              fastForward();
-            });
-            adDomObserver.observe(adHost, { childList: true, subtree: true });
+              clickAllSkips();
+              if (player.classList.contains('ad-showing') || player.classList.contains('ad-interrupting')) {
+                fastForward();
+              }
+            }, 120);
           }
         } catch(e){}
       };
@@ -350,10 +467,17 @@ public sealed class AdBlockService
           return true;
         }
         if (classObserver) { classObserver.disconnect(); classObserver = null; }
-        if (adDomObserver) { adDomObserver.disconnect(); adDomObserver = null; }
+        if (adModuleObserver) { adModuleObserver.disconnect(); adModuleObserver = null; }
+        stopBurst();
         observedPlayer = player;
         classObserver = new MutationObserver(() => handleAdState(player));
         classObserver.observe(player, { attributes: true, attributeFilter: ['class'] });
+
+        // Always watch .ytp-ad-module directly so static program/app interstitials (which may NOT set ad-showing) are caught immediately!
+        const adMod = player.querySelector('.ytp-ad-module') || player;
+        adModuleObserver = new MutationObserver(() => handleAdState(player));
+        adModuleObserver.observe(adMod, { childList: true, subtree: true });
+
         handleAdState(player);
         return true;
       };

@@ -83,6 +83,7 @@ public sealed class BrowserSettings
     public bool BlockWebRtcIpLeak { get; set; } = true;
     public bool SendGlobalPrivacyControl { get; set; } = true;
     public bool SendDoNotTrack { get; set; } = true;
+    public bool UseTorInIncognito { get; set; } = true;
     public string ReferrerPolicy { get; set; } = "strict-origin-when-cross-origin"; // no-referrer, same-origin, origin, strict-origin-when-cross-origin
     public bool HttpsOnlyMode { get; set; } = true;
     public bool BlockThirdPartyCookies { get; set; } = true;
